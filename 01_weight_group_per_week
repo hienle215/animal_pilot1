@@ -1,0 +1,202 @@
+
+# ============================================================
+# 1. Load packages
+# ============================================================
+
+library(readxl)
+library(tidyverse)
+
+# ============================================================
+# 2. Import Excel file
+# ============================================================
+
+file_path <- "P:/Animal_project/weight_animal_pilot1.xlsx"
+
+data <- read_excel(
+  file_path,
+  sheet = 1,
+  skip = 1,
+  col_names = TRUE
+)
+
+# ============================================================
+# 3. Clean and rename columns
+# ============================================================
+
+colnames(data) <- c(
+  "ID",
+  "Week4",
+  "Week5",
+  "Week6_1",
+  "Week6_2"
+)
+
+# Remove second header row
+data <- data %>%
+  filter(ID != "ID", !is.na(ID))
+
+# Convert weight values to numeric
+data <- data %>%
+  mutate(
+    across(
+      -ID,
+      ~ as.numeric(as.character(.x))
+    )
+  )
+
+# Rename week 6 measurements
+data <- data %>%
+  rename(
+    Week6 = Week6_1,
+    Week7 = Week6_2
+  )
+
+# Assign mouse groups
+data <- data %>%
+  mutate(
+    Group = ifelse(
+      ID %in% paste0("AU-", 72:83),
+      "LNCap_EPCART",
+      "LNCap_Luc"
+    )
+  )
+
+# Check data
+print(data)
+print(table(data$Group))
+
+# ============================================================
+# 4. Convert to long format
+# ============================================================
+
+data_long <- data %>%
+  pivot_longer(
+    cols = starts_with("Week"),
+    names_to = "Timepoint",
+    values_to = "Weight"
+  ) %>%
+  mutate(
+    Age = case_when(
+      Timepoint == "Week4" ~ 4,
+      Timepoint == "Week5" ~ 5,
+      Timepoint == "Week6" ~ 6,
+      Timepoint == "Week7" ~ 7
+    )
+  )
+
+# ============================================================
+# 5. Calculate mean and standard deviation
+# ============================================================
+
+summary_data <- data_long %>%
+  group_by(Group, Age) %>%
+  summarise(
+    Mean = mean(Weight, na.rm = TRUE),
+    SD = sd(Weight, na.rm = TRUE),
+    N = sum(!is.na(Weight)),
+    .groups = "drop"
+  )
+
+# Check summary results
+print(summary_data)
+
+# ============================================================
+# 6. Generate line graph (Mean +/- SD)
+# ============================================================
+
+p <- ggplot(
+  summary_data,
+  aes(
+    x = Age,
+    y = Mean,
+    color = Group,
+    group = Group
+  )
+) +
+
+  # Mean line
+  geom_line(linewidth = 1.2) +
+
+  # Mean points
+  geom_point(size = 3) +
+
+  # Standard deviation error bars
+  geom_errorbar(
+    aes(
+      ymin = Mean - SD,
+      ymax = Mean + SD
+    ),
+    width = 0.15,
+    linewidth = 0.8
+  ) +
+
+  # Group colors
+  scale_color_manual(
+    values = c(
+      "LNCap_EPCART" = "#D55E00",
+      "LNCap_Luc" = "#0072B2"
+    )
+  ) +
+
+  # X-axis
+  scale_x_continuous(
+    breaks = c(4, 5, 6, 7),
+    limits = c(4, 7)
+  ) +
+
+  # Labels
+  labs(
+    title = "Mouse body weight",
+    x = "Age (weeks)",
+    y = "Body weight (g)",
+    color = "Group"
+  ) +
+
+  # Graph theme
+  theme_classic(base_size = 14) +
+
+  theme(
+    plot.title = element_text(
+      hjust = 0.5,
+      face = "bold",
+      size = 16
+    ),
+    axis.title = element_text(
+      face = "bold",
+      size = 14
+    ),
+    axis.text = element_text(
+      color = "black",
+      size = 12
+    ),
+    legend.position = "right",
+    legend.title = element_text(face = "bold"),
+    legend.text = element_text(size = 12)
+  )
+
+# Display graph
+print(p)
+
+# ============================================================
+# 7. Save graph
+# ============================================================
+
+ggsave(
+  "P:/Animal_project/Mouse_body_weight.pdf",
+  plot = p,
+  width = 7,
+  height = 5
+)
+
+ggsave(
+  "P:/Animal_project/Mouse_body_weight.tiff",
+  plot = p,
+  width = 7,
+  height = 5,
+  dpi = 300,
+  compression = "lzw"
+)
+
+# ============================================================
+# END
+# ============================================================
