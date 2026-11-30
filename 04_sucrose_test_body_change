@@ -1,0 +1,276 @@
+
+# ============================================================
+# 1. Load packages
+# ============================================================
+
+library(tidyverse)
+library(emmeans)
+
+# ============================================================
+# 2. Enter mouse body-weight increase data (%)
+# ============================================================
+
+data <- data.frame(
+  `0%` = c(
+    7.438017, 2.464789, 11.24031,
+    14.64435, 13.07692, -4.59364
+  ),
+
+  `0.5%` = c(
+    13.38912, 15.29412, 6.319703,
+    14.28571, 9.375, 6.51341
+  ),
+
+  `1%` = c(
+    15.23438, 10.79137, -3.6,
+    21.07623, 5.576208, 5.327869
+  ),
+
+  `2%` = c(
+    9.756098, 6.071429, 12.5,
+    11.45038, 13.76812, 10.88435
+  ),
+
+  check.names = FALSE
+)
+
+# ============================================================
+# 3. Convert to long format
+# ============================================================
+
+data_long <- data %>%
+  pivot_longer(
+    cols = everything(),
+    names_to = "Sucrose",
+    values_to = "Weight_increase"
+  ) %>%
+  mutate(
+    Sucrose = factor(
+      Sucrose,
+      levels = c("0%", "0.5%", "1%", "2%")
+    )
+  )
+
+# ============================================================
+# 4. Calculate mean and SD
+# ============================================================
+
+summary_data <- data_long %>%
+  group_by(Sucrose) %>%
+  summarise(
+    Mean = mean(Weight_increase),
+    SD = sd(Weight_increase),
+    N = n(),
+    .groups = "drop"
+  )
+
+print(summary_data)
+
+# ============================================================
+# 5. Statistical analysis
+# One-way ANOVA + Dunnett's test
+# Compare each sucrose group against 0% control
+# ============================================================
+
+anova_model <- aov(
+  Weight_increase ~ Sucrose,
+  data = data_long
+)
+
+# ANOVA results
+print(summary(anova_model))
+
+# Dunnett's multiple comparison test
+dunnett_results <- emmeans(
+  anova_model,
+  pairwise ~ Sucrose,
+  adjust = "dunnett"
+)
+
+print(dunnett_results$contrasts)
+
+# Extract adjusted p-values
+stat_data <- as.data.frame(dunnett_results$contrasts) %>%
+  mutate(
+    Sucrose = case_when(
+      contrast == "0% - 0.5%" ~ "0.5%",
+      contrast == "0% - 1%" ~ "1%",
+      contrast == "0% - 2%" ~ "2%"
+    ),
+    p_label = case_when(
+      p.value < 0.001 ~ "p < 0.001",
+      TRUE ~ paste0("p = ", sprintf("%.3f", p.value))
+    )
+  )
+
+# ============================================================
+# 6. Prepare p-value annotation positions
+# ============================================================
+
+stat_data <- stat_data %>%
+  mutate(
+    x_control = 1,
+    x = match(Sucrose, levels(data_long$Sucrose)),
+    y = c(19, 22, 25)
+  )
+
+# ============================================================
+# 7. Generate bar plot
+# ============================================================
+
+p <- ggplot(
+  summary_data,
+  aes(
+    x = Sucrose,
+    y = Mean,
+    fill = Sucrose
+  )
+) +
+
+  # Mean bars
+  geom_col(
+    width = 0.65,
+    color = "black",
+    linewidth = 0.5
+  ) +
+
+  # SD error bars
+  geom_errorbar(
+    aes(
+      ymin = Mean - SD,
+      ymax = Mean + SD
+    ),
+    width = 0.2,
+    linewidth = 0.8
+  ) +
+
+  # Individual mouse values
+  geom_jitter(
+    data = data_long,
+    aes(
+      x = Sucrose,
+      y = Weight_increase
+    ),
+    width = 0.08,
+    size = 2.5,
+    shape = 21,
+    fill = "white",
+    color = "black",
+    inherit.aes = FALSE
+  ) +
+
+  # Comparison lines
+  geom_segment(
+    data = stat_data,
+    aes(
+      x = x_control,
+      xend = x,
+      y = y,
+      yend = y
+    ),
+    inherit.aes = FALSE
+  ) +
+
+  geom_segment(
+    data = stat_data,
+    aes(
+      x = x_control,
+      xend = x_control,
+      y = y - 0.5,
+      yend = y
+    ),
+    inherit.aes = FALSE
+  ) +
+
+  geom_segment(
+    data = stat_data,
+    aes(
+      x = x,
+      xend = x,
+      y = y - 0.5,
+      yend = y
+    ),
+    inherit.aes = FALSE
+  ) +
+
+  # Adjusted p-values
+  geom_text(
+    data = stat_data,
+    aes(
+      x = (x_control + x) / 2,
+      y = y + 0.5,
+      label = p_label
+    ),
+    inherit.aes = FALSE,
+    size = 3.5
+  ) +
+
+  # Group colors
+  scale_fill_manual(
+    values = c(
+      "0%" = "#999999",
+      "0.5%" = "#56B4E9",
+      "1%" = "#E69F00",
+      "2%" = "#009E73"
+    )
+  ) +
+
+  # Y-axis
+  scale_y_continuous(
+    breaks = seq(-5, 30, by = 5),
+    limits = c(-5, 29)
+  ) +
+
+  # Labels
+  labs(
+    title = "Effect of sucrose on mouse body weight",
+    x = "Sucrose concentration",
+    y = "Increase in body weight (%)"
+  ) +
+
+  # Theme
+  theme_classic(base_size = 14) +
+
+  theme(
+    plot.title = element_text(
+      hjust = 0.5,
+      face = "bold",
+      size = 16
+    ),
+    axis.title = element_text(
+      face = "bold",
+      size = 14
+    ),
+    axis.text = element_text(
+      color = "black",
+      size = 12
+    ),
+    legend.position = "none"
+  )
+
+# Display plot
+print(p)
+
+# ============================================================
+# 8. Save graph
+# ============================================================
+
+ggsave(
+  "P:/Animal_project/Sucrose_weight_increase.pdf",
+  plot = p,
+  width = 8,
+  height = 6
+)
+
+ggsave(
+  "P:/Animal_project/Sucrose_weight_increase.tiff",
+  plot = p,
+  width = 8,
+  height = 6,
+  dpi = 300,
+  compression = "lzw"
+)
+
+# ============================================================
+# END
+# ============================================================
