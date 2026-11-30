@@ -1,0 +1,266 @@
+
+# ============================================================
+# 1. Load packages
+# ============================================================
+
+library(tidyverse)
+
+# ============================================================
+# 2. Enter qPCR fold-change data
+# ============================================================
+
+data <- data.frame(
+  Control = c(22.83, 32.55, 36.59),
+  `24 h`  = c(37.09, 31.77, 43.38),
+  `48 h`  = c(991.14, 787.64, 855.34),
+  `72 h`  = c(625.78, 847.12, 842.78),
+  `96 h`  = c(884.50, 903.85, 936.33),
+  check.names = FALSE
+)
+
+# Convert to long format
+data_long <- data %>%
+  pivot_longer(
+    cols = everything(),
+    names_to = "Timepoint",
+    values_to = "FoldChange"
+  ) %>%
+  mutate(
+    Timepoint = factor(
+      Timepoint,
+      levels = c("Control", "24 h", "48 h", "72 h", "96 h")
+    )
+  )
+
+# ============================================================
+# 3. Calculate mean and SD
+# ============================================================
+
+summary_data <- data_long %>%
+  group_by(Timepoint) %>%
+  summarise(
+    Mean = mean(FoldChange),
+    SD = sd(FoldChange),
+    N = n(),
+    .groups = "drop"
+  )
+
+print(summary_data)
+
+# ============================================================
+# 4. Statistical analysis
+# Compare each time point with Control
+# Tests performed on log10-transformed fold changes
+# ============================================================
+
+control_values <- data_long %>%
+  filter(Timepoint == "Control") %>%
+  pull(FoldChange) %>%
+  log10()
+
+comparison_groups <- c("24 h", "48 h", "72 h", "96 h")
+
+stat_data <- map_dfr(comparison_groups, function(group) {
+
+  treatment_values <- data_long %>%
+    filter(Timepoint == group) %>%
+    pull(FoldChange) %>%
+    log10()
+
+  test <- t.test(
+    treatment_values,
+    control_values,
+    var.equal = FALSE
+  )
+
+  tibble(
+    Timepoint = group,
+    p_value = test$p.value
+  )
+}) %>%
+  mutate(
+    p_adjusted = p.adjust(p_value, method = "holm"),
+    p_label = case_when(
+      p_adjusted < 0.001 ~ "p < 0.001",
+      TRUE ~ paste0("p = ", sprintf("%.3f", p_adjusted))
+    )
+  )
+
+print(stat_data)
+
+# ============================================================
+# 5. Prepare p-value annotation positions
+# ============================================================
+
+stat_data <- stat_data %>%
+  mutate(
+    x = match(Timepoint, levels(data_long$Timepoint)),
+    x_control = 1,
+    y = c(1150, 1300, 1450, 1600)
+  )
+
+# ============================================================
+# 6. Generate bar plot
+# ============================================================
+
+p <- ggplot(
+  summary_data,
+  aes(
+    x = Timepoint,
+    y = Mean,
+    fill = Timepoint
+  )
+) +
+
+  # Mean bars
+  geom_col(
+    width = 0.65,
+    color = "black",
+    linewidth = 0.5
+  ) +
+
+  # SD error bars
+  geom_errorbar(
+    aes(
+      ymin = Mean - SD,
+      ymax = Mean + SD
+    ),
+    width = 0.2,
+    linewidth = 0.8
+  ) +
+
+  # Individual data points
+  geom_jitter(
+    data = data_long,
+    aes(
+      x = Timepoint,
+      y = FoldChange
+    ),
+    width = 0.08,
+    size = 2.5,
+    shape = 21,
+    fill = "white",
+    color = "black",
+    inherit.aes = FALSE
+  ) +
+
+  # Statistical comparison lines
+  geom_segment(
+    data = stat_data,
+    aes(
+      x = x_control,
+      xend = x,
+      y = y,
+      yend = y
+    ),
+    inherit.aes = FALSE,
+    linewidth = 0.5
+  ) +
+
+  # Vertical ends of comparison lines
+  geom_segment(
+    data = stat_data,
+    aes(
+      x = x_control,
+      xend = x_control,
+      y = y - 25,
+      yend = y
+    ),
+    inherit.aes = FALSE
+  ) +
+
+  geom_segment(
+    data = stat_data,
+    aes(
+      x = x,
+      xend = x,
+      y = y - 25,
+      yend = y
+    ),
+    inherit.aes = FALSE
+  ) +
+
+  # Adjusted p-values
+  geom_text(
+    data = stat_data,
+    aes(
+      x = (x_control + x) / 2,
+      y = y + 35,
+      label = p_label
+    ),
+    inherit.aes = FALSE,
+    size = 3.5
+  ) +
+
+  # Colors
+  scale_fill_manual(
+    values = c(
+      "Control" = "#999999",
+      "24 h" = "#56B4E9",
+      "48 h" = "#E69F00",
+      "72 h" = "#D55E00",
+      "96 h" = "#009E73"
+    )
+  ) +
+
+  # Y-axis
+  scale_y_continuous(
+    limits = c(0, 1800),
+    breaks = seq(0, 1800, by = 300),
+    expand = expansion(mult = c(0, 0.02))
+  ) +
+
+  # Labels
+  labs(
+    title = "qPCR fold change",
+    x = NULL,
+    y = "Fold change",
+    fill = NULL
+  ) +
+
+  # Theme
+  theme_classic(base_size = 14) +
+
+  theme(
+    plot.title = element_text(
+      hjust = 0.5,
+      face = "bold",
+      size = 16
+    ),
+    axis.title = element_text(
+      face = "bold",
+      size = 14
+    ),
+    axis.text = element_text(
+      color = "black",
+      size = 12
+    ),
+    legend.position = "none"
+  )
+
+# Display plot
+print(p)
+
+# ============================================================
+# 7. Save graph
+# ============================================================
+
+ggsave(
+  "P:/Animal_project/qPCR_fold_change.pdf",
+  plot = p,
+  width = 8,
+  height = 6
+)
+
+ggsave(
+  "P:/Animal_project/qPCR_fold_change.tiff",
+  plot = p,
+  width = 8,
+  height = 6,
+  dpi = 300,
+  compression = "lzw"
+)
+
+# ============================================================
+# END
+# ============================================================
