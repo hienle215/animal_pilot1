@@ -1,0 +1,197 @@
+
+# ==========================================
+# 1. Load packages
+# ==========================================
+
+library(ggplot2)
+library(dplyr)
+library(ggpubr)
+library(rstatix)
+
+# ==========================================
+# 2. Input data
+# ==========================================
+
+df <- data.frame(
+  Cell_line = rep(c("Luc", "EPCART-2"), each = 9),
+
+  Treatment = rep(
+    c("Control", "Dox", "FCCP"),
+    each = 3,
+    times = 2
+  ),
+
+  Value = c(
+    # Luc cells
+    1.616590976, 1.857700218, 2.068692504,
+    1.729610199, 3.643884510, 1.608036214,
+    1.232439198, 1.306365707, 1.517776715,
+
+    # EPCART-2 cells
+    5.309207212, 5.371711256, 1.997428299,
+    4.316518139, 3.492270454, 3.434726615,
+    1.649598685, 0.938053029, 1.499580161
+  )
+)
+
+df$Cell_line <- factor(
+  df$Cell_line,
+  levels = c("Luc", "EPCART-2")
+)
+
+df$Treatment <- factor(
+  df$Treatment,
+  levels = c("Control", "Dox", "FCCP")
+)
+
+# ==========================================
+# 3. Calculate mean and SD
+# ==========================================
+
+summary_df <- df %>%
+  group_by(Cell_line, Treatment) %>%
+  summarise(
+    Mean = mean(Value),
+    SD = sd(Value),
+    .groups = "drop"
+  )
+
+print(summary_df)
+
+# ==========================================
+# 4. Statistical analysis
+# Compare Dox and FCCP against Control
+# Separately for each cell line
+# ==========================================
+
+stat_results <- df %>%
+  group_by(Cell_line) %>%
+  pairwise_t_test(
+    Value ~ Treatment,
+    ref.group = "Control",
+    p.adjust.method = "bonferroni",
+    pool.sd = FALSE
+  ) %>%
+  add_significance("p.adj")
+
+print(stat_results)
+
+# ==========================================
+# 5. Prepare p-value positions
+# ==========================================
+
+stat_results <- stat_results %>%
+  add_xy_position(
+    x = "Treatment",
+    fun = "mean_sd",
+    dodge = 0.8
+  )
+
+# ==========================================
+# 6. Create barplot
+# ==========================================
+
+p <- ggplot(
+  summary_df,
+  aes(
+    x = Treatment,
+    y = Mean,
+    fill = Cell_line
+  )
+) +
+
+  # Bars: mean
+  geom_col(
+    position = position_dodge(width = 0.8),
+    width = 0.7,
+    color = "black"
+  ) +
+
+  # Error bars: SD
+  geom_errorbar(
+    aes(
+      ymin = Mean - SD,
+      ymax = Mean + SD
+    ),
+    position = position_dodge(width = 0.8),
+    width = 0.2
+  ) +
+
+  # Individual replicates
+  geom_point(
+    data = df,
+    aes(
+      x = Treatment,
+      y = Value,
+      group = Cell_line
+    ),
+    position = position_jitterdodge(
+      jitter.width = 0.08,
+      dodge.width = 0.8
+    ),
+    size = 2,
+    shape = 21,
+    fill = "white"
+  ) +
+
+  # P-values
+  stat_pvalue_manual(
+    stat_results,
+    label = "p.adj.signif",
+    hide.ns = FALSE,
+    tip.length = 0.01,
+    step.increase = 0.12
+  ) +
+
+  # Colors
+  scale_fill_manual(
+    values = c(
+      "Luc" = "#4C9ED9",
+      "EPCART-2" = "#E58B45"
+    )
+  ) +
+
+  # Labels
+  labs(
+    title = "JC-1 mitochondrial membrane potential",
+    x = "",
+    y = "JC-1 Red/Green fluorescence ratio",
+    fill = "Cell line"
+  ) +
+
+  # Theme
+  theme_classic(base_size = 14) +
+
+  theme(
+    plot.title = element_text(
+      hjust = 0.5,
+      face = "bold"
+    ),
+    axis.text = element_text(color = "black"),
+    axis.title = element_text(face = "bold"),
+    legend.position = "top"
+  )
+
+# Display graph
+print(p)
+
+# ==========================================
+# 7. Save graph
+# ==========================================
+
+ggsave(
+  "JC1_Luc_EPCART2_barplot.tiff",
+  plot = p,
+  width = 8,
+  height = 6,
+  units = "in",
+  dpi = 600,
+  compression = "lzw"
+)
+
+# Also save statistical results
+write.csv(
+  stat_results,
+  "JC1_statistical_results.csv",
+  row.names = FALSE
+)
