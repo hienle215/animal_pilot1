@@ -1,0 +1,70 @@
+
+library(ggplot2)
+library(dplyr)
+
+# 1. Input data
+data <- data.frame(
+  Mouse_ID = "AU-86",
+  Week = 4:8,
+  Weight = c(26.4, 29.7, 27.2, 28.0, 26.6)
+)
+
+# 2. Calculate percentage change from previous week
+data <- data %>%
+  arrange(Week) %>%
+  mutate(
+    Change = (Weight - lag(Weight)) / lag(Weight) * 100,
+    Label = ifelse(
+      is.na(Change),
+      "",
+      sprintf("%+.1f%%", Change)
+    )
+  )
+
+# 3. Create line graph
+p <- ggplot(data, aes(x = Week, y = Weight, group = Mouse_ID)) +
+  geom_line(
+    color = "steelblue",
+    linewidth = 1
+  ) +
+  geom_point(
+    color = "steelblue",
+    size = 3
+  ) +
+  geom_text(
+    aes(label = Label),
+    vjust = -1.2,
+    size = 4,
+    fontface = "bold"
+  ) +
+  scale_x_continuous(
+    breaks = 4:8
+  ) +
+  scale_y_continuous(
+    expand = expansion(mult = c(0.05, 0.18))
+  ) +
+  labs(
+    title = "Body Weight Changes – Mouse AU-86",
+    x = "Week",
+    y = "Body weight (g)"
+  ) +
+  theme_classic(base_size = 14) +
+  theme(
+    plot.title = element_text(
+      hjust = 0.5,
+      face = "bold"
+    ),
+    axis.title = element_text(face = "bold")
+  )
+
+# 4. Display graph
+print(p)
+
+# 5. Save graph
+ggsave(
+  "AU-86_weight_change.png",
+  plot = p,
+  width = 7,
+  height = 5,
+  dpi = 300
+)
