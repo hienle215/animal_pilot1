@@ -1,0 +1,223 @@
+
+# ==========================================
+# JC-1 MITOCHONDRIAL MEMBRANE POTENTIAL
+# Corrected data
+# ==========================================
+
+library(tidyverse)
+library(ggpubr)
+library(rstatix)
+
+# 1. Input data
+JC1 <- data.frame(
+  Group = rep(
+    c("Luc", "Main",
+      "Luc_Dox", "Main_Dox",
+      "Luc_Dox_FCCP", "Main_Dox_FCCP"),
+    each = 3
+  ),
+
+  Ratio = c(
+    # Luc
+    3.722671, 3.428602, 3.546841,
+
+    # Main
+    4.149774, 4.126160, 4.242308,
+
+    # Luc_Dox
+    3.380649, 3.606067, 2.982486,
+
+    # Main_Dox
+    7.759809, 7.325065, 7.253169,
+
+    # Luc_Dox_FCCP
+    2.553981, 2.298262, 2.326101,
+
+    # Main_Dox_FCCP (corrected)
+    3.736072, 3.824032, 3.745154
+  )
+)
+
+JC1$Group <- factor(
+  JC1$Group,
+  levels = c(
+    "Luc", "Main",
+    "Luc_Dox", "Main_Dox",
+    "Luc_Dox_FCCP", "Main_Dox_FCCP"
+  )
+)
+
+# 2. Summary statistics
+summary_JC1 <- JC1 %>%
+  group_by(Group) %>%
+  summarise(
+    n = n(),
+    Mean = mean(Ratio),
+    SD = sd(Ratio),
+    SEM = SD / sqrt(n),
+    .groups = "drop"
+  )
+
+print(summary_JC1)
+
+# 3. One-way ANOVA
+anova_result <- anova_test(
+  data = JC1,
+  dv = Ratio,
+  between = Group
+)
+
+print(anova_result)
+
+# 4. Dunnett test: all groups vs Luc
+dunnett_result <- JC1 %>%
+  dunnett_test(
+    Ratio ~ Group,
+    ref.group = "Luc"
+  )
+
+print(dunnett_result)
+
+# 5. Direct comparisons within each condition
+pairwise_results <- JC1 %>%
+  t_test(
+    Ratio ~ Group,
+    comparisons = list(
+      c("Luc", "Main"),
+      c("Luc_Dox", "Main_Dox"),
+      c("Luc_Dox_FCCP", "Main_Dox_FCCP")
+    ),
+    p.adjust.method = "holm"
+  )
+
+print(pairwise_results)
+
+# 6. Set annotation positions
+pairwise_results <- pairwise_results %>%
+  mutate(
+    y.position = c(5.0, 8.5, 5.2)
+  )
+
+# 7. Bar plot
+p <- ggplot(
+  JC1,
+  aes(x = Group, y = Ratio, fill = Group)
+) +
+
+  stat_summary(
+    fun = mean,
+    geom = "bar",
+    width = 0.7,
+    color = "black"
+  ) +
+
+  stat_summary(
+    fun.data = mean_sdl,
+    fun.args = list(mult = 1),
+    geom = "errorbar",
+    width = 0.2
+  ) +
+
+  geom_jitter(
+    width = 0.10,
+    size = 2.5,
+    shape = 21,
+    color = "black",
+    fill = "white"
+  ) +
+
+  stat_pvalue_manual(
+    pairwise_results,
+    label = "p.adj.signif",
+    y.position = "y.position",
+    tip.length = 0.01,
+    hide.ns = FALSE,
+    inherit.aes = FALSE
+  ) +
+
+  scale_fill_manual(
+    values = c(
+      "Luc" = "#4472C4",
+      "Main" = "#ED7D31",
+      "Luc_Dox" = "#4472C4",
+      "Main_Dox" = "#ED7D31",
+      "Luc_Dox_FCCP" = "#4472C4",
+      "Main_Dox_FCCP" = "#ED7D31"
+    )
+  ) +
+
+  scale_x_discrete(
+    labels = c(
+      "Luc",
+      "Main",
+      "Luc + Dox",
+      "Main + Dox",
+      "Luc + Dox + FCCP",
+      "Main + Dox + FCCP"
+    )
+  ) +
+
+  scale_y_continuous(
+    expand = expansion(mult = c(0, 0.22))
+  ) +
+
+  labs(
+    title = "JC-1 mitochondrial membrane potential",
+    x = NULL,
+    y = "JC-1 Red / Green ratio (Fred/Fgreen)"
+  ) +
+
+  theme_classic(base_size = 13) +
+
+  theme(
+    legend.position = "none",
+    axis.text.x = element_text(
+      angle = 35,
+      hjust = 1,
+      color = "black"
+    ),
+    plot.title = element_text(
+      hjust = 0.5,
+      face = "bold"
+    )
+  )
+
+print(p)
+
+# 8. Export results
+write.csv(
+  summary_JC1,
+  "JC1_summary.csv",
+  row.names = FALSE
+)
+
+write.csv(
+  dunnett_result,
+  "JC1_Dunnett_vs_Luc.csv",
+  row.names = FALSE
+)
+
+write.csv(
+  pairwise_results,
+  "JC1_direct_comparisons.csv",
+  row.names = FALSE
+)
+
+ggsave(
+  "JC1_paired_barplot.tiff",
+  p,
+  width = 10,
+  height = 7,
+  dpi = 300
+)
+
+ggsave(
+  "JC1_paired_barplot.pdf",
+  p,
+  width = 10,
+  height = 7
+)
+
+# ==========================================
+# END
+# ==========================================
