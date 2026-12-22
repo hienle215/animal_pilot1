@@ -1,1 +1,259 @@
 
+library(ggplot2)
+library(dplyr)
+library(tidyr)
+
+# ============================================================
+# 1. WEEK 10 IN VIVO TUMOR VOLUME DATA (16 DECEMBER 2026)
+# ============================================================
+
+tumor_data <- data.frame(
+  ID = c(
+    "AU-66", "AU-67", "AU-68", "AU-69", "AU-70", "AU-71",
+    "AU-84", "AU-85", "AU-86", "AU-87", "AU-88", "AU-89",
+    "AU-72", "AU-73", "AU-74", "AU-75", "AU-76", "AU-77",
+    "AU-78", "AU-79", "AU-80", "AU-81", "AU-82", "AU-83"
+  ),
+
+  Group = c(
+    rep("pLVX-Luc", 12),
+    rep("pLVX-EPCART", 12)
+  ),
+
+  Volume = c(
+    296.2126648, 0, 67.9837085, 89.00611333,
+    0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0,
+    0, 0, 0, 108.0345667, 0, 0
+  )
+)
+
+tumor_data$Group <- factor(
+  tumor_data$Group,
+  levels = c("pLVX-Luc", "pLVX-EPCART")
+)
+
+# ============================================================
+# 2. SUMMARY STATISTICS
+# ============================================================
+
+summary_data <- tumor_data %>%
+  group_by(Group) %>%
+  summarise(
+    N = n(),
+    Tumor_bearing = sum(Volume > 0),
+    Mean = mean(Volume),
+    SD = sd(Volume),
+    SEM = SD / sqrt(N),
+    .groups = "drop"
+  )
+
+print(summary_data)
+
+# ============================================================
+# 3. BARPLOT: AVERAGE TUMOR VOLUME BETWEEN TWO GROUPS
+# All mice included; no detectable tumor = 0
+# ============================================================
+
+p1 <- ggplot(summary_data,
+             aes(x = Group, y = Mean, fill = Group)) +
+
+  geom_col(width = 0.6, color = "black") +
+
+  geom_errorbar(
+    aes(ymin = Mean - SEM, ymax = Mean + SEM),
+    width = 0.15,
+    linewidth = 0.7
+  ) +
+
+  geom_text(
+    aes(label = paste0(
+      round(Mean, 1), " mm3\n",
+      Tumor_bearing, "/", N, " mice"
+    )),
+    vjust = -0.8,
+    size = 4
+  ) +
+
+  scale_fill_manual(values = c(
+    "pLVX-Luc" = "#0072B2",
+    "pLVX-EPCART" = "#D55E00"
+  )) +
+
+  labs(
+    title = "Week 10 tumor volume",
+    subtitle = "16 December 2026",
+    x = NULL,
+    y = expression("Mean tumor volume per mouse (mm"^3*")")
+  ) +
+
+  theme_classic(base_size = 13) +
+  theme(legend.position = "none") +
+
+  expand_limits(y = max(summary_data$Mean + summary_data$SEM) * 1.25)
+
+print(p1)
+
+ggsave("Week10_Group_Average.tiff", p1,
+       width = 7, height = 5, dpi = 300)
+ggsave("Week10_Group_Average.pdf", p1,
+       width = 7, height = 5)
+
+# ============================================================
+# 4. BARPLOT: INDIVIDUAL MOUSE TUMOR VOLUME
+# ============================================================
+
+p2 <- ggplot(tumor_data,
+             aes(x = ID, y = Volume, fill = Group)) +
+
+  geom_col(color = "black", width = 0.75) +
+
+  scale_fill_manual(values = c(
+    "pLVX-Luc" = "#0072B2",
+    "pLVX-EPCART" = "#D55E00"
+  )) +
+
+  geom_vline(xintercept = 12.5,
+             linetype = "dashed",
+             color = "grey40") +
+
+  labs(
+    title = "Week 10 individual mouse tumor volumes",
+    subtitle = "16 December 2026",
+    x = "Mouse ID",
+    y = expression("Tumor volume (mm"^3*")"),
+    fill = "Group"
+  ) +
+
+  theme_classic(base_size = 12) +
+
+  theme(
+    axis.text.x = element_text(
+      angle = 55, hjust = 1, vjust = 1
+    ),
+    legend.position = "top"
+  )
+
+print(p2)
+
+ggsave("Week10_Individual_Mice.tiff", p2,
+       width = 12, height = 6, dpi = 300)
+ggsave("Week10_Individual_Mice.pdf", p2,
+       width = 12, height = 6)
+
+# ============================================================
+# 5. BARPLOT: AU-66 TUMOR MEASUREMENTS
+# ============================================================
+
+au66_data <- data.frame(
+  Measurement = c(
+    "In vivo\n16 Dec",
+    "In vivo\n21 Dec",
+    "Excised\npiece 1",
+    "Excised\npiece 2",
+    "Excised\npieces total"
+  ),
+
+  Volume = c(
+    296.2126648,
+    273.8290973,
+    123.7275833,
+    169.308937,
+    123.7275833 + 169.308937
+  )
+)
+
+au66_data$Measurement <- factor(
+  au66_data$Measurement,
+  levels = au66_data$Measurement
+)
+
+p3 <- ggplot(au66_data,
+             aes(x = Measurement, y = Volume)) +
+
+  geom_col(fill = "#0072B2",
+           color = "black",
+           width = 0.65) +
+
+  geom_text(
+    aes(label = round(Volume, 1)),
+    vjust = -0.5,
+    size = 4
+  ) +
+
+  labs(
+    title = "AU-66 tumor volume measurements",
+    x = NULL,
+    y = expression("Tumor volume (mm"^3*")")
+  ) +
+
+  theme_classic(base_size = 12) +
+
+  theme(
+    axis.text.x = element_text(
+      angle = 25, hjust = 1
+    )
+  ) +
+
+  expand_limits(y = max(au66_data$Volume) * 1.15)
+
+print(p3)
+
+ggsave("AU66_Tumor_Measurements.tiff", p3,
+       width = 9, height = 5, dpi = 300)
+ggsave("AU66_Tumor_Measurements.pdf", p3,
+       width = 9, height = 5)
+
+# ============================================================
+# 6. BARPLOT: TWO SEPARATE EXCISED TUMOR PIECES FROM AU-66
+# ============================================================
+
+pieces_data <- data.frame(
+  Tumor = c("Tumor piece 1", "Tumor piece 2"),
+  Volume = c(123.7275833, 169.308937)
+)
+
+p4 <- ggplot(pieces_data,
+             aes(x = Tumor, y = Volume)) +
+
+  geom_col(fill = "#D55E00",
+           color = "black",
+           width = 0.6) +
+
+  geom_text(
+    aes(label = round(Volume, 1)),
+    vjust = -0.5,
+    size = 4
+  ) +
+
+  labs(
+    title = "AU-66: individual excised tumor pieces",
+    subtitle = "21 December 2026",
+    x = NULL,
+    y = expression("Tumor volume (mm"^3*")")
+  ) +
+
+  theme_classic(base_size = 13) +
+
+  expand_limits(y = max(pieces_data$Volume) * 1.15)
+
+print(p4)
+
+ggsave("AU66_Excised_Tumor_Pieces.tiff", p4,
+       width = 7, height = 5, dpi = 300)
+ggsave("AU66_Excised_Tumor_Pieces.pdf", p4,
+       width = 7, height = 5)
+
+# ============================================================
+# 7. EXPORT SUMMARY TABLE
+# ============================================================
+
+write.csv(
+  summary_data,
+  "Week10_Tumor_Summary.csv",
+  row.names = FALSE
+)
+
+# ============================================================
+# END
+# ============================================================
