@@ -1,0 +1,139 @@
+
+# Install packages if needed
+# install.packages(c("tidyverse", "ggplot2"))
+
+library(tidyverse)
+
+# 1. Input body weight data
+weight_data <- tribble(
+  ~Mouse, ~Group, ~Week4, ~Week5, ~Week6, ~Week7, ~Week8, ~Week9, ~Week10,
+
+  "AU-66", "pLVX-Luc", 24.2, 26.0, 27.5, 28.3, 29.0, 30.2, 28.9,
+  "AU-67", "pLVX-Luc", 28.4, 29.1, 32.6, 32.6, 34.0, 34.9, 34.8,
+  "AU-68", "pLVX-Luc", 25.8, 28.7, 30.8, 30.6, 32.4, 33.4, 33.9,
+  "AU-69", "pLVX-Luc", 23.9, 27.4, 29.8, 29.6, 30.5, 31.9, 31.5,
+  "AU-70", "pLVX-Luc", 26.0, 29.4, 32.2, 31.8, 33.7, 32.0, 32.2,
+  "AU-71", "pLVX-Luc", 28.3, 27.0, 29.6, 28.7, 30.8, 35.2, 35.4,
+  "AU-84", "pLVX-Luc", 24.6, 27.0, 27.7, 27.5, 29.3, 29.9, 30.8,
+  "AU-85", "pLVX-Luc", 28.0, 29.7, 30.8, 31.6, 33.7, 34.5, 35.0,
+  "AU-86", "pLVX-Luc", 26.4, 29.7, 27.2, 28.0, 26.6, 27.7, 28.1,
+  "AU-87", "pLVX-Luc", 26.2, 29.2, 30.2, 31.5, 32.4, 32.1, 32.6,
+  "AU-88", "pLVX-Luc", 27.6, 31.4, 33.0, 34.2, 35.7, 36.5, 36.6,
+  "AU-89", "pLVX-Luc", 29.4, 32.6, 33.0, 34.3, 35.5, 36.5, 36.5,
+
+  "AU-72", "pLVX-EPCART", 23.9, 27.1, 29.1, 31.2, 32.0, 32.7, 32.7,
+  "AU-73", "pLVX-EPCART", 25.5, 29.4, 30.2, 31.0, 31.1, 30.5, 31.1,
+  "AU-74", "pLVX-EPCART", 26.9, 28.6, 29.6, 30.9, 31.0, 31.1, 32.4,
+  "AU-75", "pLVX-EPCART", 25.2, 28.8, 28.8, 29.5, 31.3, 30.9, 31.3,
+  "AU-76", "pLVX-EPCART", 25.6, 28.0, 30.3, 30.0, 32.0, 32.3, 33.0,
+  "AU-77", "pLVX-EPCART", 26.1, 27.8, 30.2, 30.4, 32.0, 32.6, 33.7,
+  "AU-78", "pLVX-EPCART", 25.6, 29.5, 30.9, 31.2, 32.3, 30.9, 31.1,
+  "AU-79", "pLVX-EPCART", 27.8, 30.8, 30.5, 32.0, 34.3, 34.4, 33.7,
+  "AU-80", "pLVX-EPCART", 25.0, 24.1, 27.5, 29.4, 31.1, 31.9, 31.1,
+  "AU-81", "pLVX-EPCART", 22.3, 27.0, 29.7, 26.8, 28.9, 30.1, 29.5,
+  "AU-82", "pLVX-EPCART", 26.9, 28.4, 29.4, 29.2, 32.0, 32.7, 32.8,
+  "AU-83", "pLVX-EPCART", 24.4, 25.7, 27.2, 27.2, 28.7, 29.8, 30.1
+)
+
+# 2. Convert data to long format
+weight_long <- weight_data %>%
+  pivot_longer(
+    cols = starts_with("Week"),
+    names_to = "Week",
+    values_to = "Weight"
+  ) %>%
+  mutate(
+    Week = factor(Week,
+                  levels = paste0("Week", 4:10),
+                  labels = 4:10)
+  )
+
+# 3. Calculate group mean and SD
+weight_summary <- weight_long %>%
+  group_by(Group, Week) %>%
+  summarise(
+    Mean = mean(Weight, na.rm = TRUE),
+    SD = sd(Weight, na.rm = TRUE),
+    N = sum(!is.na(Weight)),
+    .groups = "drop"
+  )
+
+# 4. Plot individual mice and group mean ± SD
+p <- ggplot() +
+
+  # Individual mouse trajectories
+  geom_line(
+    data = weight_long,
+    aes(x = Week, y = Weight,
+        group = Mouse, color = Group),
+    alpha = 0.30,
+    linewidth = 0.6
+  ) +
+
+  # Group mean ± SD
+  geom_errorbar(
+    data = weight_summary,
+    aes(x = Week, ymin = Mean - SD,
+        ymax = Mean + SD, color = Group),
+    width = 0.15,
+    linewidth = 0.8
+  ) +
+
+  geom_line(
+    data = weight_summary,
+    aes(x = Week, y = Mean,
+        group = Group, color = Group),
+    linewidth = 1.4
+  ) +
+
+  geom_point(
+    data = weight_summary,
+    aes(x = Week, y = Mean, color = Group),
+    size = 2.8
+  ) +
+
+  facet_wrap(~Group) +
+
+  scale_color_manual(
+    values = c(
+      "pLVX-Luc" = "#2878B5",
+      "pLVX-EPCART" = "#D65F5F"
+    )
+  ) +
+
+  labs(
+    title = "Body Weight During LNCaP Xenograft Experiment",
+    x = "Mouse age (weeks)",
+    y = "Body weight (g)",
+    color = "Experimental group"
+  ) +
+
+  theme_classic(base_size = 13) +
+
+  theme(
+    plot.title = element_text(
+      face = "bold", hjust = 0.5
+    ),
+    strip.text = element_text(
+      face = "bold", size = 12
+    ),
+    legend.position = "none"
+  )
+
+print(p)
+
+# 5. Save high-resolution figure
+ggsave(
+  "Mouse_body_weight_more_detail_week10.png",
+  plot = p,
+  width = 9,
+  height = 5.5,
+  dpi = 300
+)
+ggsave(
+  "Mouse_body_weight_more_detail_week10.tiff",
+  plot = p,
+  width = 9,
+  height = 5.5,
+  dpi = 300
+)
