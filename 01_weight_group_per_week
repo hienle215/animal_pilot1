@@ -1,13 +1,9 @@
 
-# ============================================================
-# 1. Load packages
-# ============================================================
-
 library(readxl)
 library(tidyverse)
 
 # ============================================================
-# 2. Import Excel file
+# 1. Import Excel file
 # ============================================================
 
 file_path <- "P:/Animal_project/weight_animal_pilot1.xlsx"
@@ -20,53 +16,74 @@ data <- read_excel(
 )
 
 # ============================================================
-# 3. Clean and rename columns
+# 2. Clean and rename columns
 # ============================================================
+
+# Expected column order:
+# ID, Week4, Week5, Week6, Week7, Week8, Week9, Week10
 
 colnames(data) <- c(
   "ID",
   "Week4",
   "Week5",
-  "Week6_1",
-  "Week6_2"
+  "Week6",
+  "Week7",
+  "Week8",
+  "Week9",
+  "Week10"
 )
 
-# Remove second header row
+# Remove second header row and empty rows
 data <- data %>%
-  filter(ID != "ID", !is.na(ID))
+  filter(
+    !is.na(ID),
+    ID != "ID"
+  )
 
-# Convert weight values to numeric
+# ============================================================
+# 3. Convert weights to numeric
+# ============================================================
+
+# Handle both decimal commas and decimal points
 data <- data %>%
   mutate(
     across(
-      -ID,
-      ~ as.numeric(as.character(.x))
+      starts_with("Week"),
+      ~ as.numeric(
+        str_replace_all(as.character(.x), ",", ".")
+      )
     )
   )
 
-# Rename week 6 measurements
-data <- data %>%
-  rename(
-    Week6 = Week6_1,
-    Week7 = Week6_2
-  )
+# ============================================================
+# 4. Assign experimental groups
+# ============================================================
 
-# Assign mouse groups
 data <- data %>%
   mutate(
-    Group = ifelse(
-      ID %in% paste0("AU-", 72:83),
-      "LNCap_EPCART",
-      "LNCap_Luc"
+    Group = case_when(
+      ID %in% paste0("AU-", 72:83) ~ "pLVX-EPCART",
+      ID %in% c(
+        paste0("AU-", 66:71),
+        paste0("AU-", 84:89)
+      ) ~ "pLVX-Luc",
+      TRUE ~ NA_character_
+    )
+  ) %>%
+  filter(!is.na(Group)) %>%
+  mutate(
+    Group = factor(
+      Group,
+      levels = c("pLVX-Luc", "pLVX-EPCART")
     )
   )
 
-# Check data
+# Check imported data
 print(data)
 print(table(data$Group))
 
 # ============================================================
-# 4. Convert to long format
+# 5. Convert to long format
 # ============================================================
 
 data_long <- data %>%
@@ -76,16 +93,16 @@ data_long <- data %>%
     values_to = "Weight"
   ) %>%
   mutate(
-    Age = case_when(
-      Timepoint == "Week4" ~ 4,
-      Timepoint == "Week5" ~ 5,
-      Timepoint == "Week6" ~ 6,
-      Timepoint == "Week7" ~ 7
+    Age = as.numeric(
+      str_remove(Timepoint, "Week")
     )
   )
 
+# Check that all seven weeks are included
+print(sort(unique(data_long$Age)))
+
 # ============================================================
-# 5. Calculate mean and standard deviation
+# 6. Calculate mean, SD and sample size
 # ============================================================
 
 summary_data <- data_long %>%
@@ -97,11 +114,10 @@ summary_data <- data_long %>%
     .groups = "drop"
   )
 
-# Check summary results
 print(summary_data)
 
 # ============================================================
-# 6. Generate line graph (Mean +/- SD)
+# 7. Generate line graph (Mean +/- SD)
 # ============================================================
 
 p <- ggplot(
@@ -133,15 +149,15 @@ p <- ggplot(
   # Group colors
   scale_color_manual(
     values = c(
-      "LNCap_EPCART" = "#D55E00",
-      "LNCap_Luc" = "#0072B2"
+      "pLVX-Luc" = "#0072B2",
+      "pLVX-EPCART" = "#D55E00"
     )
   ) +
 
-  # X-axis
+  # X-axis: include all seven weeks
   scale_x_continuous(
-    breaks = c(4, 5, 6, 7),
-    limits = c(4, 7)
+    breaks = 4:10,
+    limits = c(4, 10)
   ) +
 
   # Labels
@@ -149,7 +165,7 @@ p <- ggplot(
     title = "Mouse body weight",
     x = "Age (weeks)",
     y = "Body weight (g)",
-    color = "Group"
+    color = "Experimental group"
   ) +
 
   # Graph theme
@@ -178,25 +194,30 @@ p <- ggplot(
 print(p)
 
 # ============================================================
-# 7. Save graph
+# 8. Save high-resolution graph
 # ============================================================
 
 ggsave(
-  "P:/Animal_project/Mouse_body_weight.pdf",
+  filename = "Mouse_body_weight_week4_to_week10.tiff",
   plot = p,
-  width = 7,
-  height = 5
+  width = 9,
+  height = 6,
+  dpi = 300
 )
 
 ggsave(
-  "P:/Animal_project/Mouse_body_weight.tiff",
+  filename = "Mouse_body_weight_week4_to_week10.pdf",
   plot = p,
-  width = 7,
-  height = 5,
-  dpi = 300,
-  compression = "lzw"
+  width = 9,
+  height = 6
 )
 
 # ============================================================
-# END
+# 9. Export summary data
 # ============================================================
+
+write.csv(
+  summary_data,
+  "Mouse_body_weight_summary.csv",
+  row.names = FALSE
+)
