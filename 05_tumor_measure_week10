@@ -37,22 +37,27 @@ tumor_data$Group <- factor(
 # 2. SUMMARY STATISTICS
 # ============================================================
 
+
+# ============================================================
+# AVERAGE TUMOR VOLUME ONLY IN TUMOR-BEARING MICE
+# Week 10 – 16 December 2026
+# ============================================================
+
 summary_data <- tumor_data %>%
+  filter(Volume > 0) %>% 
   group_by(Group) %>%
   summarise(
-    N = n(),
-    Tumor_bearing = sum(Volume > 0),
+    N_tumor_bearing = n(),
     Mean = mean(Volume),
     SD = sd(Volume),
-    SEM = SD / sqrt(N),
+    SEM = SD / sqrt(N_tumor_bearing),
     .groups = "drop"
   )
 
 print(summary_data)
 
 # ============================================================
-# 3. BARPLOT: AVERAGE TUMOR VOLUME BETWEEN TWO GROUPS
-# All mice included; no detectable tumor = 0
+# BARPLOT: MEAN TUMOR VOLUME OF TUMOR-BEARING MICE
 # ============================================================
 
 p1 <- ggplot(summary_data,
@@ -68,8 +73,8 @@ p1 <- ggplot(summary_data,
 
   geom_text(
     aes(label = paste0(
-      round(Mean, 1), " mm3\n",
-      Tumor_bearing, "/", N, " mice"
+      round(Mean, 1), " mm³\n",
+      "n = ", N_tumor_bearing
     )),
     vjust = -0.8,
     size = 4
@@ -81,23 +86,30 @@ p1 <- ggplot(summary_data,
   )) +
 
   labs(
-    title = "Week 10 tumor volume",
-    subtitle = "16 December 2026",
+    title = "Week 10 average tumor volume",
+    subtitle = "Tumor-bearing mice only | 16 December 2026",
     x = NULL,
-    y = expression("Mean tumor volume per mouse (mm"^3*")")
+    y = expression("Average tumor volume (mm"^3*")")
   ) +
 
   theme_classic(base_size = 13) +
-  theme(legend.position = "none") +
 
-  expand_limits(y = max(summary_data$Mean + summary_data$SEM) * 1.25)
+  theme(
+    legend.position = "none"
+  ) +
+
+  expand_limits(
+    y = max(summary_data$Mean + summary_data$SEM) * 1.25
+  )
 
 print(p1)
 
-ggsave("Week10_Group_Average.tiff", p1,
-       width = 7, height = 5, dpi = 300)
-ggsave("Week10_Group_Average.pdf", p1,
-       width = 7, height = 5)
+ggsave("Week10_Average_Tumor_Bearing_Mice.tiff",
+       p1, width = 7, height = 5, dpi = 300)
+
+ggsave("Week10_Average_Tumor_Bearing_Mice.pdf",
+       p1, width = 7, height = 5)
+
 
 # ============================================================
 # 4. BARPLOT: INDIVIDUAL MOUSE TUMOR VOLUME
