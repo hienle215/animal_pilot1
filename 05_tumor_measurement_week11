@@ -1,0 +1,464 @@
+
+library(ggplot2)
+library(dplyr)
+library(tidyr)
+
+# ============================================================
+# 1. TUMOR VOLUME DATA: WEEK 10 AND WEEK 11
+# ============================================================
+
+# AU-66 and AU-78 excluded from both weeks.
+# 11 mice per group remain.
+
+tumor_data <- data.frame(
+
+  ID = c(
+    "AU-67", "AU-68", "AU-69", "AU-70", "AU-71",
+    "AU-84", "AU-85", "AU-86", "AU-87", "AU-88", "AU-89",
+    "AU-72", "AU-73", "AU-74", "AU-75", "AU-76",
+    "AU-77", "AU-79", "AU-80", "AU-81", "AU-82", "AU-83"
+  ),
+
+  Group = c(
+    rep("pLVX-Luc", 11),
+    rep("pLVX-EPCART", 11)
+  ),
+
+  Week10 = c(
+    0, 67.9837085, 89.00611333, 0, 0,
+    0, 0, 0, 0, 0, 0,
+
+    0, 0, 0, 0, 0, 0,
+    0, 0, 108.0345667, 0, 0
+  ),
+
+  Week11 = c(
+    0, 91.003524, 100.8778613,
+    18.529404, 12.63431825,
+    0, 0, 0, 0, 0, 0,
+
+    93.79453717, 0, 137.8152833,
+    0, 0, 0, 0,
+    22.106196, 341.1273517,
+    26.7913165, 36.138627
+  )
+)
+
+# Keep group colors and order consistent
+
+tumor_data$Group <- factor(
+  tumor_data$Group,
+  levels = c("pLVX-Luc", "pLVX-EPCART")
+)
+
+tumor_data$ID <- factor(
+  tumor_data$ID,
+  levels = tumor_data$ID
+)
+
+group_colors <- c(
+  "pLVX-Luc" = "#0072B2",
+  "pLVX-EPCART" = "#D55E00"
+)
+
+# ============================================================
+# 2. CONVERT DATA TO LONG FORMAT
+# ============================================================
+
+tumor_long <- tumor_data %>%
+
+  pivot_longer(
+    cols = c(Week10, Week11),
+    names_to = "Week",
+    values_to = "Volume"
+  ) %>%
+
+  mutate(
+    Week = factor(
+      Week,
+      levels = c("Week10", "Week11"),
+      labels = c("Week 10", "Week 11")
+    )
+  )
+
+# ============================================================
+# 3. SUMMARY STATISTICS
+#    TUMOR-BEARING MICE ONLY
+# ============================================================
+
+summary_data <- tumor_long %>%
+
+  filter(Volume > 0) %>%
+
+  group_by(Group, Week) %>%
+
+  summarise(
+    N_tumor_bearing = n(),
+    Mean = mean(Volume),
+    SD = sd(Volume),
+    SEM = SD / sqrt(N_tumor_bearing),
+    .groups = "drop"
+  )
+
+print(summary_data)
+
+# Export summary table
+
+write.csv(
+  summary_data,
+  "Week10_Week11_Tumor_Summary.csv",
+  row.names = FALSE
+)
+
+# ============================================================
+# 4. PLOT 1
+#    GROUP AVERAGE TUMOR VOLUME +/- SEM
+#    TUMOR-BEARING MICE ONLY
+# ============================================================
+
+p1 <- ggplot(
+  summary_data,
+  aes(x = Week, y = Mean, fill = Group)
+) +
+
+  geom_col(
+    position = position_dodge(width = 0.7),
+    width = 0.6,
+    color = "black"
+  ) +
+
+  geom_errorbar(
+    aes(
+      ymin = Mean - SEM,
+      ymax = Mean + SEM
+    ),
+    position = position_dodge(width = 0.7),
+    width = 0.15,
+    linewidth = 0.7
+  ) +
+
+  geom_text(
+    aes(
+      label = paste0(
+        round(Mean, 1), " mm³\n",
+        "n = ", N_tumor_bearing
+      )
+    ),
+    position = position_dodge(width = 0.7),
+    vjust = -0.8,
+    size = 3.8
+  ) +
+
+  scale_fill_manual(values = group_colors) +
+
+  labs(
+    title = "Average tumor volume",
+    subtitle = "Tumor-bearing mice only | Week 10 and Week 11",
+    x = NULL,
+    y = expression("Average tumor volume (mm"^3*")"),
+    fill = "Group"
+  ) +
+
+  theme_classic(base_size = 13) +
+
+  theme(
+    legend.position = "top"
+  ) +
+
+  expand_limits(
+    y = max(summary_data$Mean + summary_data$SEM) * 1.2
+  )
+
+print(p1)
+
+ggsave(
+  "Plot1_Group_Average_Tumor_Volume.tiff",
+  p1, width = 8, height = 6, dpi = 300
+)
+
+ggsave(
+  "Plot1_Group_Average_Tumor_Volume.pdf",
+  p1, width = 8, height = 6
+)
+
+
+# ============================================================
+# 5. PLOT 2A AND 2B
+#    INDIVIDUAL MOUSE TUMOR VOLUME: BARPLOT
+#    SEPARATE PLOTS FOR LUC AND EPCART
+# ============================================================
+
+make_individual_barplot <- function(group_name, group_color) {
+
+  plot_data <- tumor_long %>%
+    filter(Group == group_name)
+
+  p <- ggplot(
+    plot_data,
+    aes(x = ID, y = Volume, alpha = Week)
+  ) +
+
+    geom_col(
+      fill = group_color,
+      color = "black",
+      width = 0.7,
+      position = position_dodge(width = 0.8)
+    ) +
+
+    scale_alpha_manual(
+      values = c(
+        "Week 10" = 0.55,
+        "Week 11" = 1
+      )
+    ) +
+
+    labs(
+      title = paste(
+        "Individual tumor volume:",
+        group_name
+      ),
+      subtitle = "Week 10 vs Week 11",
+      x = "Mouse ID",
+      y = expression("Tumor volume (mm"^3*")"),
+      alpha = "Measurement"
+    ) +
+
+    theme_classic(base_size = 12) +
+
+    theme(
+      axis.text.x = element_text(
+        angle = 55,
+        hjust = 1,
+        vjust = 1
+      ),
+      legend.position = "top"
+    )
+
+  return(p)
+}
+
+# Plot 2A: Luc
+
+p2A <- make_individual_barplot(
+  "pLVX-Luc",
+  group_colors["pLVX-Luc"]
+)
+
+print(p2A)
+
+ggsave(
+  "Plot2A_Luc_Individual_Barplot.tiff",
+  p2A, width = 11, height = 6, dpi = 300
+)
+
+ggsave(
+  "Plot2A_Luc_Individual_Barplot.pdf",
+  p2A, width = 11, height = 6
+)
+
+# Plot 2B: EPCART
+
+p2B <- make_individual_barplot(
+  "pLVX-EPCART",
+  group_colors["pLVX-EPCART"]
+)
+
+print(p2B)
+
+ggsave(
+  "Plot2B_EPCART_Individual_Barplot.tiff",
+  p2B, width = 11, height = 6, dpi = 300
+)
+
+ggsave(
+  "Plot2B_EPCART_Individual_Barplot.pdf",
+  p2B, width = 11, height = 6
+)
+
+
+# ============================================================
+# 6. PLOT 3A AND 3B
+#    INDIVIDUAL TUMOR DEVELOPMENT: LINE PLOT
+#    EACH LINE REPRESENTS ONE MOUSE
+# ============================================================
+
+
+# ============================================================
+# 6. PLOT 3A AND 3B
+#    INDIVIDUAL TUMOR DEVELOPMENT: LINE PLOT
+#    DIFFERENT COLOR FOR EACH MOUSE + LEGEND
+# ============================================================
+
+make_individual_lineplot <- function(group_name) {
+
+  plot_data <- tumor_long %>%
+    filter(Group == group_name)
+
+  p <- ggplot(
+    plot_data,
+    aes(
+      x = Week,
+      y = Volume,
+      group = ID,
+      color = ID
+    )
+  ) +
+
+    geom_line(
+      linewidth = 0.9,
+      alpha = 0.85
+    ) +
+
+    geom_point(
+      size = 3
+    ) +
+
+    scale_color_viridis_d(
+      option = "turbo",
+      end = 0.95
+    ) +
+
+    labs(
+      title = paste(
+        "Individual tumor development:",
+        group_name
+      ),
+      subtitle = "Each colour represents one mouse",
+      x = NULL,
+      y = expression("Tumor volume (mm"^3*")"),
+      color = "Mouse ID"
+    ) +
+
+    theme_classic(base_size = 13) +
+
+    theme(
+      legend.position = "right",
+      legend.title = element_text(
+        face = "bold",
+        size = 11
+      ),
+      legend.text = element_text(size = 9),
+      axis.text.x = element_text(size = 11),
+      plot.title = element_text(face = "bold")
+    )
+
+  return(p)
+}
+
+
+# ------------------------------------------------------------
+# Plot 3A: LUC
+# ------------------------------------------------------------
+
+p3A <- make_individual_lineplot("pLVX-Luc")
+
+print(p3A)
+
+ggsave(
+  "Plot3A_Luc_Individual_Lineplot.tiff",
+  p3A, width = 10, height = 6, dpi = 300
+)
+
+ggsave(
+  "Plot3A_Luc_Individual_Lineplot.pdf",
+  p3A, width = 10, height = 6
+)
+
+
+# ------------------------------------------------------------
+# Plot 3B: EPCART
+# ------------------------------------------------------------
+
+p3B <- make_individual_lineplot("pLVX-EPCART")
+
+print(p3B)
+
+ggsave(
+  "Plot3B_EPCART_Individual_Lineplot.tiff",
+  p3B, width = 10, height = 6, dpi = 300
+)
+
+ggsave(
+  "Plot3B_EPCART_Individual_Lineplot.pdf",
+  p3B, width = 10, height = 6
+)
+
+
+
+# ============================================================
+# 7. PLOT 4
+#    GROUP-LEVEL TUMOR VOLUME DEVELOPMENT
+#    MEAN +/- SEM
+#    TUMOR-BEARING MICE ONLY
+# ============================================================
+
+p4 <- ggplot(
+  summary_data,
+  aes(
+    x = Week,
+    y = Mean,
+    color = Group,
+    group = Group
+  )
+) +
+
+  geom_line(
+    linewidth = 1.2
+  ) +
+
+  geom_point(
+    size = 3.5
+  ) +
+
+  geom_errorbar(
+    aes(
+      ymin = Mean - SEM,
+      ymax = Mean + SEM
+    ),
+    width = 0.08,
+    linewidth = 0.8
+  ) +
+
+  scale_color_manual(values = group_colors) +
+
+  labs(
+    title = "Tumor volume development by group",
+    subtitle = "Mean +/- SEM | Tumor-bearing mice only",
+    x = NULL,
+    y = expression("Average tumor volume (mm"^3*")"),
+    color = "Group"
+  ) +
+
+  theme_classic(base_size = 13) +
+
+  theme(
+    legend.position = "top"
+  )
+
+print(p4)
+
+ggsave(
+  "Plot4_Group_Tumor_Development_Lineplot.tiff",
+  p4, width = 8, height = 6, dpi = 300
+)
+
+ggsave(
+  "Plot4_Group_Tumor_Development_Lineplot.pdf",
+  p4, width = 8, height = 6
+)
+
+
+# ============================================================
+# 8. EXPORT INDIVIDUAL MOUSE DATA
+# ============================================================
+
+write.csv(
+  tumor_long,
+  "Week10_Week11_Individual_Tumor_Data.csv",
+  row.names = FALSE
+)
+
+
+# ============================================================
+# END OF ANALYSIS
+# ============================================================
