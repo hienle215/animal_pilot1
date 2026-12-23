@@ -1,0 +1,307 @@
+# ============================================================
+# Mouse body weight: Individual mice + group mean +/- SD
+# Week 4 to Week 11
+# ============================================================
+
+library(readxl)
+library(tidyverse)
+
+# ============================================================
+# 1. Import Excel file
+# ============================================================
+
+file_path <- "P:/Animal_project/weight_animal_pilot1.xlsx"
+
+data <- read_excel(
+  file_path,
+  sheet = 1,
+  skip = 1,
+  col_names = TRUE
+)
+
+# ============================================================
+# 2. Clean and rename columns
+# ============================================================
+
+colnames(data) <- c(
+  "Mouse",
+  "Week4",
+  "Week5",
+  "Week6",
+  "Week7",
+  "Week8",
+  "Week9",
+  "Week10",
+  "Week11"
+)
+
+data <- data %>%
+  filter(
+    !is.na(Mouse),
+    Mouse != "ID"
+  ) %>%
+  mutate(
+    Mouse = str_trim(as.character(Mouse))
+  )
+
+# ============================================================
+# 3. Convert body weight values to numeric
+# ============================================================
+
+data <- data %>%
+  mutate(
+    across(
+      starts_with("Week"),
+      ~ as.numeric(
+        str_replace_all(as.character(.x), ",", ".")
+      )
+    )
+  )
+
+# ============================================================
+# 4. Exclude mice
+# ============================================================
+
+excluded_mice <- c("AU-66", "AU-78", "AU-86")
+
+data <- data %>%
+  filter(!Mouse %in% excluded_mice)
+
+# ============================================================
+# 5. Assign experimental groups
+# ============================================================
+
+data <- data %>%
+  mutate(
+    Group = case_when(
+      Mouse %in% paste0("AU-", 72:83) ~ "pLVX-EPCART",
+
+      Mouse %in% c(
+        paste0("AU-", 66:71),
+        paste0("AU-", 84:89)
+      ) ~ "pLVX-Luc",
+
+      TRUE ~ NA_character_
+    )
+  ) %>%
+  filter(!is.na(Group)) %>%
+  mutate(
+    Group = factor(
+      Group,
+      levels = c("pLVX-Luc", "pLVX-EPCART")
+    )
+  )
+
+# Check included mice
+print(data)
+
+cat("\nNumber of mice per group:\n")
+print(table(data$Group))
+
+cat("\nExcluded mice:\n")
+print(excluded_mice)
+
+# ============================================================
+# 6. Convert data to long format
+# ============================================================
+
+weight_long <- data %>%
+  pivot_longer(
+    cols = starts_with("Week"),
+    names_to = "Week",
+    values_to = "Weight"
+  ) %>%
+  mutate(
+    Week_number = as.numeric(
+      str_remove(Week, "Week")
+    ),
+    Week = factor(
+      Week_number,
+      levels = 4:11
+    )
+  )
+
+# Check timepoints
+print(sort(unique(weight_long$Week_number)))
+
+# ============================================================
+# 7. Calculate group mean and SD
+# ============================================================
+
+weight_summary <- weight_long %>%
+  group_by(Group, Week) %>%
+  summarise(
+    Mean = mean(Weight, na.rm = TRUE),
+    SD = sd(Weight, na.rm = TRUE),
+    N = sum(!is.na(Weight)),
+    .groups = "drop"
+  )
+
+print(weight_summary)
+
+# Export summary
+write.csv(
+  weight_summary,
+  "Mouse_body_weight_individual_plot_summary_week4_to_week11.csv",
+  row.names = FALSE
+)
+
+# ============================================================
+# 8. Plot individual mice + group mean +/- SD
+# ============================================================
+
+p <- ggplot() +
+
+  # Individual mouse trajectories
+  geom_line(
+    data = weight_long,
+    aes(
+      x = Week,
+      y = Weight,
+      group = Mouse,
+      color = Group
+    ),
+    alpha = 0.30,
+    linewidth = 0.6,
+    na.rm = TRUE
+  ) +
+
+  geom_point(
+    data = weight_long,
+    aes(
+      x = Week,
+      y = Weight,
+      color = Group
+    ),
+    alpha = 0.35,
+    size = 1.5,
+    na.rm = TRUE
+  ) +
+
+  # Group mean +/- SD
+  geom_errorbar(
+    data = weight_summary,
+    aes(
+      x = Week,
+      ymin = Mean - SD,
+      ymax = Mean + SD,
+      color = Group
+    ),
+    width = 0.15,
+    linewidth = 0.8
+  ) +
+
+  # Group mean line
+  geom_line(
+    data = weight_summary,
+    aes(
+      x = Week,
+      y = Mean,
+      group = Group,
+      color = Group
+    ),
+    linewidth = 1.4
+  ) +
+
+  # Group mean points
+  geom_point(
+    data = weight_summary,
+    aes(
+      x = Week,
+      y = Mean,
+      color = Group
+    ),
+    size = 2.8
+  ) +
+
+  # Separate panels
+  facet_wrap(~Group) +
+
+  # Group colors
+  scale_color_manual(
+    values = c(
+      "pLVX-Luc" = "#2878B5",
+      "pLVX-EPCART" = "#D65F5F"
+    )
+  ) +
+
+  # X-axis
+  scale_x_discrete(
+    drop = FALSE
+  ) +
+
+  # Labels
+  labs(
+    title = "Body Weight During LNCaP Xenograft Experiment",
+    x = "Mouse age (weeks)",
+    y = "Body weight (g)",
+    color = "Experimental group"
+  ) +
+
+  # Theme
+  theme_classic(base_size = 13) +
+
+  theme(
+    plot.title = element_text(
+      face = "bold",
+      hjust = 0.5,
+      size = 15
+    ),
+    strip.text = element_text(
+      face = "bold",
+      size = 12
+    ),
+    axis.title = element_text(
+      face = "bold"
+    ),
+    axis.text = element_text(
+      color = "black"
+    ),
+    legend.position = "none"
+  )
+
+# Display graph
+print(p)
+
+# ============================================================
+# 9. Save high-resolution figures
+# ============================================================
+
+ggsave(
+  "Mouse_body_weight_individual_mean_SD_week4_to_week11.png",
+  plot = p,
+  width = 9,
+  height = 5.5,
+  dpi = 300
+)
+
+ggsave(
+  "Mouse_body_weight_individual_mean_SD_week4_to_week11.tiff",
+  plot = p,
+  width = 9,
+  height = 5.5,
+  dpi = 300,
+  compression = "lzw"
+)
+
+ggsave(
+  "Mouse_body_weight_individual_mean_SD_week4_to_week11.pdf",
+  plot = p,
+  width = 9,
+  height = 5.5
+)
+
+# ============================================================
+# 10. Export individual mouse data
+# ============================================================
+
+write.csv(
+  weight_long,
+  "Mouse_body_weight_individual_data_week4_to_week11.csv",
+  row.names = FALSE
+)
+
+cat("\nAnalysis completed successfully!\n")
+cat("Included: 20 mice (10 Luc + 10 EPCART)\n")
+cat("Excluded: AU-66, AU-78 and AU-86\n")
+cat("Timepoints: Week 4 to Week 11\n")
