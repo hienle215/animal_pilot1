@@ -1,0 +1,84 @@
+library(tidyverse)
+
+# 1. Input PSA data
+psa_data <- tribble(
+  ~Samples, ~pg_ml,
+  "AU66", 5296.238,
+  "AU66", 4260.393,
+  "AU66", 4799.408,
+  "AU78", 0,
+  "AU78", 0,
+  "AU78", 0,
+  "PS1",  2908.898,
+  "PS1",  3652.581,
+  "PS1",  3015.138,
+  "PS2",  1999.604,
+  "PS2",  1309.041,
+  "PS2",  2121.468,
+  "NG",   0,
+  "NG",   0,
+  "NG",   0
+)
+
+# 2. Set sample order
+psa_data$Samples <- factor(
+  psa_data$Samples,
+  levels = c("NG", "AU66", "AU78", "PS1", "PS2")
+)
+
+# 3. Calculate mean and SD
+psa_summary <- psa_data %>%
+  group_by(Samples) %>%
+  summarise(
+    mean = mean(pg_ml),
+    SD = sd(pg_ml),
+    .groups = "drop"
+  )
+
+# 4. Bar plot with individual samples
+p <- ggplot(psa_summary, aes(x = Samples, y = mean)) +
+  geom_col(
+    fill = "grey75",
+    color = "black",
+    width = 0.65
+  ) +
+  geom_errorbar(
+    aes(ymin = mean - SD, ymax = mean + SD),
+    width = 0.2,
+    linewidth = 0.7
+  ) +
+  geom_jitter(
+    data = psa_data,
+    aes(x = Samples, y = pg_ml),
+    width = 0.10,
+    size = 2.5,
+    shape = 21,
+    fill = "orange",
+    color = "black",
+    inherit.aes = FALSE
+  ) +
+  labs(
+    title = "Plasma PSA concentration",
+    x = "Samples",
+    y = "PSA (pg/mL)"
+  ) +
+  theme_classic(base_size = 14) +
+  theme(
+    plot.title = element_text(hjust = 0.5),
+    axis.text = element_text(color = "black"),
+    axis.title = element_text(color = "black")
+  )
+
+print(p)
+
+# 5. Save figure
+ggsave(
+  "PSA_plasma_barplot.tiff",
+  p,
+  width = 7,
+  height = 5,
+  dpi = 300
+)
+
+# 6. Display summary
+print(psa_summary)
