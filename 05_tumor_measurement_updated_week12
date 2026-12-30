@@ -1,0 +1,429 @@
+
+# ============================================================
+# LNCaP / EPCART mouse pilot
+# Tumour volume analysis: Week 10, Week 11 and Week 12
+# ============================================================
+
+library(tidyverse)
+library(ggplot2)
+library(viridis)
+
+# ============================================================
+# 1. Input tumour volume data
+#    Week 12 values = mean of 3 measurements per mouse
+# ============================================================
+
+tumor_data <- tribble(
+  ~Mouse,  ~Group,          ~Week10,       ~Week11,       ~Week12,
+
+  "AU-67", "pLVX-Luc",       0,              0,              0,
+  "AU-68", "pLVX-Luc",       67.9837085,     91.003524,      98.1899767,
+  "AU-69", "pLVX-Luc",       89.00611333,    100.8778613,    166.2412667,
+  "AU-70", "pLVX-Luc",       0,              18.529404,      16.3011433,
+  "AU-71", "pLVX-Luc",       0,              12.63431825,    59.82222,
+  "AU-84", "pLVX-Luc",       0,              0,              0,
+  "AU-85", "pLVX-Luc",       0,              0,              0,
+  "AU-86", "pLVX-Luc",       0,              0,              0,
+  "AU-87", "pLVX-Luc",       0,              0,              0,
+  "AU-88", "pLVX-Luc",       0,              0,              0,
+  "AU-89", "pLVX-Luc",       0,              0,              0,
+
+  "AU-72", "pLVX-EPCART",    0,              93.79453717,    74.73915,
+  "AU-73", "pLVX-EPCART",    0,              0,              0,
+  "AU-74", "pLVX-EPCART",    0,              137.8152833,    130.3322,
+  "AU-75", "pLVX-EPCART",    0,              0,              0,
+  "AU-76", "pLVX-EPCART",    0,              0,              0,
+  "AU-77", "pLVX-EPCART",    0,              0,              0,
+  "AU-79", "pLVX-EPCART",    0,              0,              0,
+  "AU-80", "pLVX-EPCART",    0,              22.106196,      0,
+  "AU-81", "pLVX-EPCART",    108.0345667,    341.1273517,    211.4024,
+  "AU-82", "pLVX-EPCART",    0,              26.7913165,     0,
+  "AU-83", "pLVX-EPCART",    0,              36.138627,      0
+)
+
+# Set mouse and group order
+tumor_data <- tumor_data %>%
+  mutate(
+    Mouse = factor(Mouse, levels = Mouse),
+    Group = factor(Group, levels = c("pLVX-Luc", "pLVX-EPCART"))
+  )
+
+# Original group colours
+group_colors <- c(
+  "pLVX-Luc" = "#0072B2",
+  "pLVX-EPCART" = "#D55E00"
+)
+
+
+# ============================================================
+# 2. Convert data to long format
+# ============================================================
+
+tumor_long <- tumor_data %>%
+  pivot_longer(
+    cols = starts_with("Week"),
+    names_to = "Week",
+    values_to = "Volume"
+  ) %>%
+  mutate(
+    Week = factor(
+      Week,
+      levels = c("Week10", "Week11", "Week12"),
+      labels = c("Week 10", "Week 11", "Week 12")
+    )
+  )
+
+
+# ============================================================
+# 3. Calculate group mean tumour volume
+#
+# IMPORTANT:
+# Only mice with detectable tumours (Volume > 0) are included.
+# The denominator is the number of tumour-bearing mice
+# in EACH group at EACH week.
+# ============================================================
+
+summary_data <- tumor_long %>%
+  filter(!is.na(Volume), Volume > 0) %>%
+  group_by(Group, Week) %>%
+  summarise(
+    N_tumor_bearing = n(),
+    Total_volume = sum(Volume),
+    Mean = Total_volume / N_tumor_bearing,
+    SD = ifelse(n() > 1, sd(Volume), NA_real_),
+    SEM = ifelse(n() > 1, sd(Volume) / sqrt(n()), NA_real_),
+    .groups = "drop"
+  )
+
+# Display summary
+print(summary_data)
+
+# Export summary table
+write.csv(
+  summary_data,
+  "Tumour_volume_summary_Week10_to_Week12.csv",
+  row.names = FALSE
+)
+
+
+# ============================================================
+# 4. Barplot: compare both groups at each week
+# ============================================================
+
+p_group_comparison <- ggplot(
+  summary_data,
+  aes(x = Week, y = Mean, fill = Group)
+) +
+  geom_col(
+    position = position_dodge(width = 0.8),
+    width = 0.7
+  ) +
+  geom_errorbar(
+    aes(ymin = Mean - SEM, ymax = Mean + SEM),
+    position = position_dodge(width = 0.8),
+    width = 0.2
+  ) +
+  geom_text(
+    aes(label = paste0("n=", N_tumor_bearing)),
+    position = position_dodge(width = 0.8),
+    vjust = -0.8,
+    size = 3.5
+  ) +
+  scale_fill_manual(values = group_colors) +
+  labs(
+    title = "Tumour volume development",
+    x = "Week",
+    y = expression("Mean tumour volume (mm"^3*")"),
+    fill = "Group"
+  ) +
+  theme_classic() +
+  theme(
+    legend.position = "right",
+    plot.title = element_text(hjust = 0.5)
+  )
+
+print(p_group_comparison)
+
+ggsave(
+  "Tumour_volume_group_comparison_Week10_to_Week12.png",
+  p_group_comparison,
+  width = 8,
+  height = 6,
+  dpi = 300
+)
+
+
+# ============================================================
+# 5. Separate barplot for each group across weeks
+# ============================================================
+
+p_each_group <- ggplot(
+  summary_data,
+  aes(x = Week, y = Mean, fill = Group)
+) +
+  geom_col(width = 0.65) +
+  geom_errorbar(
+    aes(ymin = Mean - SEM, ymax = Mean + SEM),
+    width = 0.2
+  ) +
+  geom_text(
+    aes(label = paste0("n=", N_tumor_bearing)),
+    vjust = -0.8,
+    size = 3.5
+  ) +
+  facet_wrap(~Group, scales = "free_y") +
+  scale_fill_manual(values = group_colors) +
+  labs(
+    title = "Tumour volume development in each group",
+    x = "Week",
+    y = expression("Mean tumour volume (mm"^3*")")
+  ) +
+  theme_classic() +
+  theme(
+    legend.position = "none",
+    plot.title = element_text(hjust = 0.5)
+  )
+
+print(p_each_group)
+
+ggsave(
+  "Tumour_volume_each_group_Week10_to_Week12.png",
+  p_each_group,
+  width = 9,
+  height = 5,
+  dpi = 300
+)
+
+
+# ============================================================
+# 6. Individual mouse barplots
+#    Separate pLVX-Luc and pLVX-EPCART
+#    All mice are displayed, including mice with zero tumour
+# ============================================================
+
+p_individual_bar <- ggplot(
+  tumor_long,
+  aes(
+    x = Mouse,
+    y = Volume,
+    fill = Group,
+    alpha = Week
+  )
+) +
+  geom_col(
+    position = position_dodge(width = 0.8),
+    width = 0.7
+  ) +
+  facet_wrap(~Group, scales = "free_x", ncol = 1) +
+  scale_fill_manual(values = group_colors) +
+  scale_alpha_manual(
+    values = c(
+      "Week 10" = 0.4,
+      "Week 11" = 0.7,
+      "Week 12" = 1
+    )
+  ) +
+  labs(
+    title = "Individual tumour volume per mouse",
+    x = "Mouse",
+    y = expression("Tumour volume (mm"^3*")"),
+    alpha = "Week"
+  ) +
+  theme_classic() +
+  theme(
+    legend.position = "right",
+    axis.text.x = element_text(angle = 45, hjust = 1),
+    plot.title = element_text(hjust = 0.5)
+  )
+
+print(p_individual_bar)
+
+ggsave(
+  "Individual_mouse_tumour_barplot_Week10_to_Week12.png",
+  p_individual_bar,
+  width = 12,
+  height = 8,
+  dpi = 300
+)
+
+
+# ============================================================
+# 7. Individual mouse tumour development
+#    Each mouse has its own colour
+# ============================================================
+
+p_individual_line <- ggplot(
+  tumor_long,
+  aes(
+    x = Week,
+    y = Volume,
+    group = Mouse,
+    color = Mouse
+  )
+) +
+  geom_line(linewidth = 0.8) +
+  geom_point(size = 2.5) +
+  facet_wrap(~Group) +
+  scale_color_viridis_d(option = "turbo") +
+  labs(
+    title = "Individual tumour development",
+    x = "Week",
+    y = expression("Tumour volume (mm"^3*")"),
+    color = "Mouse"
+  ) +
+  theme_classic() +
+  theme(
+    legend.position = "right",
+    plot.title = element_text(hjust = 0.5)
+  )
+
+print(p_individual_line)
+
+ggsave(
+  "Individual_mouse_tumour_development_Week10_to_Week12.png",
+  p_individual_line,
+  width = 12,
+  height = 7,
+  dpi = 300
+)
+
+
+# ============================================================
+# 8. Group-level tumour development
+#    Mean and SEM calculated only from tumour-bearing mice
+# ============================================================
+
+p_group_development <- ggplot(
+  summary_data,
+  aes(
+    x = Week,
+    y = Mean,
+    group = Group,
+    color = Group
+  )
+) +
+  geom_line(linewidth = 1) +
+  geom_point(size = 3) +
+  geom_errorbar(
+    aes(ymin = Mean - SEM, ymax = Mean + SEM),
+    width = 0.15,
+    linewidth = 0.7
+  ) +
+  scale_color_manual(values = group_colors) +
+  labs(
+    title = "Group-level tumour volume development",
+    x = "Week",
+    y = expression("Mean tumour volume (mm"^3*")"),
+    color = "Group"
+  ) +
+  theme_classic() +
+  theme(
+    legend.position = "right",
+    plot.title = element_text(hjust = 0.5)
+  )
+
+print(p_group_development)
+
+ggsave(
+  "Group_tumour_development_Week10_to_Week12.png",
+  p_group_development,
+  width = 8,
+  height = 6,
+  dpi = 300
+)
+
+
+# ============================================================
+# 9. Export individual mouse data
+# ============================================================
+
+write.csv(
+  tumor_long,
+  "Individual_mouse_tumour_volume_Week10_to_Week12.csv",
+  row.names = FALSE
+)
+
+cat("\nAnalysis completed.\n")
+cat("Group means are calculated using tumour-bearing mice only.\n")
+
+# ============================================================
+# 6. Individual mouse tumour volume barplot
+#    Three separate bars per mouse:
+#    Week 10, Week 11 and Week 12
+# ============================================================
+
+week_colors <- c(
+  "Week 10" = "#999999",
+  "Week 11" = "#E69F00",
+  "Week 12" = "#0072B2"
+)
+
+p_individual_bar <- ggplot(
+  tumor_long,
+  aes(
+    x = Mouse,
+    y = Volume,
+    fill = Week
+  )
+) +
+  geom_col(
+    position = position_dodge(width = 0.85),
+    width = 0.75
+  ) +
+  facet_wrap(
+    ~Group,
+    scales = "free_x",
+    ncol = 1
+  ) +
+  scale_fill_manual(
+    values = week_colors,
+    breaks = c("Week 10", "Week 11", "Week 12"),
+    drop = FALSE
+  ) +
+  scale_y_continuous(
+    expand = expansion(mult = c(0, 0.12))
+  ) +
+  labs(
+    title = "Individual mouse tumour volume",
+    x = "Mouse",
+    y = expression("Tumour volume (mm"^3*")"),
+    fill = "Measurement week"
+  ) +
+  theme_classic() +
+  theme(
+    legend.position = "right",
+    legend.title = element_text(size = 11),
+    legend.text = element_text(size = 10),
+    axis.text.x = element_text(
+      angle = 45,
+      hjust = 1,
+      size = 9
+    ),
+    plot.title = element_text(
+      hjust = 0.5,
+      face = "bold"
+    ),
+    strip.text = element_text(
+      face = "bold",
+      size = 11
+    )
+  )
+
+print(p_individual_bar)
+
+# Save figure
+ggsave(
+  "Individual_mouse_tumour_barplot_Week10_to_Week12.png",
+  p_individual_bar,
+  width = 13,
+  height = 8,
+  dpi = 300
+)
+
+ggsave(
+  "Individual_mouse_tumour_barplot_Week10_to_Week12.pdf",
+  p_individual_bar,
+  width = 13,
+  height = 8
+)
+
